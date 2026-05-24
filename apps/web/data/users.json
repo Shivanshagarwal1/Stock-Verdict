@@ -1,0 +1,18 @@
+[
+  {
+    "id": "ab528e41-c38f-419a-ba39-2d0fa5d25d35",
+    "email": "test@example.com",
+    "fullName": "Test User",
+    "phone": "+91 9876543210",
+    "passwordHash": "$2a$12$ik8396Ku/4daGTFtyOQ8leBkDUjr4uNa4wUGwT4.XZmSj7n0f/qBO",
+    "createdAt": "2026-04-22T12:22:01.430Z"
+  },
+  {
+    "id": "be076e5d-8e09-46cd-944d-9589cc584891",
+    "email": "pranjal123@gmail.com",
+    "fullName": "Akshii Jain",
+    "phone": "8949239785",
+    "passwordHash": "$2a$12$iommZvUzyfi1lm1qs1J0Wu3kULqRnib/H/UToiJSd3JmNM9pj0TzC",
+    "createdAt": "2026-04-22T12:44:18.548Z"
+  }
+]

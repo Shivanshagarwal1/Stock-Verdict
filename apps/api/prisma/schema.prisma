@@ -1,0 +1,636 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== USER & AUTH ====================
+
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String
+  role                String    @default("user")
+  status              String    @default("active")
+  isLocked            Boolean   @default(false)
+  lockedUntil         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  profile      UserProfile?
+  riskProfile  RiskProfile?
+  sessions     Session[]
+  subscription Subscription?
+  watchlists   Watchlist[]
+  alerts       Alert[]
+  portfolio    Portfolio?
+  orders       Order[]
+  trades       Trade[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id                String    @id @default(uuid())
+  userId            String    @unique
+  fullName          String?
+  displayName       String?
+  phone             String?
+  experienceLevel   String?   @default("beginner")
+  userType          String?   @default("investor")
+  investmentHorizon String?
+  capitalRange      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model RiskProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  riskTolerance   String?  @default("moderate")
+  maxPortfolioRiskPct Float? @default(2)
+  maxPositionPct  Float?   @default(5)
+  fnoExperience   String?  @default("no")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("risk_profiles")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  refreshToken String
+  isValid      Boolean  @default(true)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// ==================== MARKET DATA ====================
+
+model Exchange {
+  id       Int    @id @default(autoincrement())
+  code     String @unique
+  name     String
+  country  String @default("India")
+  timezone String @default("Asia/Kolkata")
+
+  listings StockListing[]
+
+  @@map("exchanges")
+}
+
+model Sector {
+  id           Int    @id @default(autoincrement())
+  name         String
+  slug         String @unique
+  displayOrder Int    @default(0)
+
+  industries Industry[]
+  stocks     Stock[]
+
+  @@map("sectors")
+}
+
+model Industry {
+  id       Int    @id @default(autoincrement())
+  name     String
+  slug     String @unique
+  sectorId Int
+
+  sector Sector  @relation(fields: [sectorId], references: [id])
+  stocks Stock[]
+
+  @@map("industries")
+}
+
+model Stock {
+  id                String   @id @default(uuid())
+  companyName       String
+  isin              String   @unique
+  sectorId          Int?
+  industryId        Int?
+  marketCapCategory String?
+  isFnO             Boolean  @default(false)
+  isIndexComponent  Boolean  @default(false)
+  indexMemberships  String[] @default([])
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  sector     Sector?    @relation(fields: [sectorId], references: [id])
+  industry   Industry?  @relation(fields: [industryId], references: [id])
+  listings   StockListing[]
+  candles    DailyCandle[]
+  fundamentals StockFundamental[]
+  technicals StockTechnical[]
+  patterns   ChartPattern[]
+  recommendations Recommendation[]
+  watchlistItems WatchlistItem[]
+  holdings   Holding[]
+  orders     Order[]
+  trades     Trade[]
+  alerts     Alert[]
+  positions  Position[]
+  corporateActions CorporateAction[]
+  earningsEvents   EarningsEvent[]
+  eventImpacts     EventStockImpact[]
+
+  @@map("stocks")
+}
+
+model StockListing {
+  id         String  @id @default(uuid())
+  stockId    String
+  exchangeId Int
+  symbol     String
+  series     String  @default("EQ")
+  lotSize    Int     @default(1)
+  isActive   Boolean @default(true)
+
+  stock    Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  exchange Exchange @relation(fields: [exchangeId], references: [id])
+
+  @@unique([exchangeId, symbol])
+  @@map("stock_listings")
+}
+
+model DailyCandle {
+  id          String   @id @default(uuid())
+  stockId     String
+  date        DateTime
+  open        Float
+  high        Float
+  low         Float
+  close       Float
+  volume      Int
+  deliveryPct Float?
+
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@unique([stockId, date])
+  @@map("daily_candles")
+}
+
+model StockFundamental {
+  id                      String   @id @default(uuid())
+  stockId                 String
+  periodType              String   @default("annual")
+  periodEnd               DateTime
+  peRatio                 Float?
+  pbRatio                 Float?
+  roe                     Float?
+  roce                    Float?
+  debtEquity              Float?
+  dividendYield           Float?
+  promoterHolding         Float?
+  marketCap               Float?
+  revenue                 Float?
+  netProfit               Float?
+  eps                     Float?
+  revenueGrowthYoy        Float?
+  profitGrowthYoy         Float?
+  epsGrowthYoy            Float?
+  operatingMargin         Float?
+  netMargin               Float?
+  currentRatio            Float?
+  qualityScore            Float?
+  growthScore             Float?
+  valuationScore          Float?
+  governanceScore         Float?
+  balanceSheetScore       Float?
+  compositeFundamentalScore Float?
+  createdAt               DateTime @default(now())
+
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@map("stock_fundamentals")
+}
+
+model StockTechnical {
+  id              String   @id @default(uuid())
+  stockId         String
+  date            DateTime
+  timeframe       String   @default("daily")
+  closePrice      Float
+  sma20           Float?
+  sma50           Float?
+  sma200          Float?
+  ema9            Float?
+  ema21           Float?
+  rsi14           Float?
+  macdLine        Float?
+  macdSignal      Float?
+  macdHistogram   Float?
+  bbUpper         Float?
+  bbMiddle        Float?
+  bbLower         Float?
+  atr14           Float?
+  adx             Float?
+  trendState      String?
+  momentumState   String?
+  volatilityState String?
+  technicalScore  Float?
+  support1        Float?
+  support2        Float?
+  resistance1     Float?
+  resistance2     Float?
+  beta            Float?
+  createdAt       DateTime @default(now())
+
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@map("stock_technicals")
+}
+
+model ChartPattern {
+  id             String   @id @default(uuid())
+  stockId        String
+  patternType    String
+  timeframe      String   @default("daily")
+  reliability    Float?
+  priceTarget    Float?
+  breakoutLevel  Float?
+  status         String   @default("forming")
+  detectedAt     DateTime @default(now())
+
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@map("chart_patterns")
+}
+
+// ==================== RECOMMENDATIONS ====================
+
+model RecommendationRun {
+  id                       String   @id @default(uuid())
+  runType                  String
+  strategyScope            String?
+  universeSize             Int?
+  recommendationsGenerated Int?
+  startedAt                DateTime
+  completedAt              DateTime?
+  status                   String   @default("running")
+  engineVersion            String?
+  createdAt                DateTime @default(now())
+
+  recommendations Recommendation[]
+
+  @@map("recommendation_runs")
+}
+
+model Recommendation {
+  id                    String    @id @default(uuid())
+  runId                 String?
+  stockId               String
+  title                 String
+  summary               String
+  assetType             String    @default("equity")
+  exchange              String?
+  symbol                String?
+  strategyType          String
+  direction             String
+  confidenceScore       Float
+  riskScore             Float?
+  convictionScore       Float?
+  timeHorizon           String
+  entryLow              Float
+  entryHigh             Float
+  stopLoss              Float
+  target1               Float
+  target2               Float?
+  stretchTarget         Float?
+  invalidationCondition String?
+  rationaleFactors      Json?
+  preferredInstrument   String?
+  isEventDriven         Boolean   @default(false)
+  isPatternBacked       Boolean   @default(false)
+  suitabilityLevel      String?
+  publishStatus         String    @default("draft")
+  publishedAt           DateTime?
+  expiresAt             DateTime?
+  engineVersion         String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  run         RecommendationRun? @relation(fields: [runId], references: [id])
+  stock       Stock              @relation(fields: [stockId], references: [id])
+  explanation RecommendationExplanation?
+
+  @@map("recommendations")
+}
+
+model RecommendationExplanation {
+  id                   String   @id @default(uuid())
+  recommendationId     String   @unique
+  version              Int      @default(1)
+  fullExplanation      String
+  technicalSummary     String?
+  fundamentalSummary   String?
+  riskSummary          String?
+  instrumentRationale  String?
+  factorAttribution    Json?
+  aiModelUsed          String?
+  promptTemplateVersion String?
+  createdAt            DateTime @default(now())
+
+  recommendation Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@map("recommendation_explanations")
+}
+
+// ==================== EVENTS ====================
+
+model MarketEvent {
+  id                   String   @id @default(uuid())
+  eventType            String
+  title                String
+  description          String?
+  scheduledAt          DateTime
+  lifecycle            String   @default("scheduled")
+  severity             String   @default("medium")
+  impactedSectors      String[] @default([])
+  volatilityBias       String?
+  preferredInstruments String[] @default([])
+  scenarioMatrix       Json?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  stockImpacts EventStockImpact[]
+
+  @@map("market_events")
+}
+
+model EventStockImpact {
+  id       String @id @default(uuid())
+  eventId  String
+  stockId  String
+  impact   String?
+  analysis String?
+
+  event MarketEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  stock Stock       @relation(fields: [stockId], references: [id])
+
+  @@map("event_stock_impacts")
+}
+
+model EarningsEvent {
+  id            String    @id @default(uuid())
+  stockId       String
+  scheduledDate DateTime
+  actualDate    DateTime?
+  quarter       String?
+  status        String    @default("upcoming")
+  result        String?
+  createdAt     DateTime  @default(now())
+
+  stock Stock @relation(fields: [stockId], references: [id])
+
+  @@map("earnings_events")
+}
+
+model CorporateAction {
+  id        String   @id @default(uuid())
+  stockId   String
+  actionType String
+  exDate    DateTime?
+  recordDate DateTime?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  stock Stock @relation(fields: [stockId], references: [id])
+
+  @@map("corporate_actions")
+}
+
+// ==================== TRADING ====================
+
+model Portfolio {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  initialCapital Float    @default(1000000)
+  currentValue   Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  holdings  Holding[]
+  positions Position[]
+  orders    Order[]
+  ledger    FundsLedger[]
+
+  @@map("portfolios")
+}
+
+model Holding {
+  id            String   @id @default(uuid())
+  portfolioId   String
+  stockId       String
+  quantity      Int
+  avgBuyPrice   Float
+  currentPrice  Float?
+  investedValue Float
+  currentValue  Float?
+  pnl           Float?
+  pnlPct        Float?
+  productType   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id])
+  stock     Stock     @relation(fields: [stockId], references: [id])
+
+  @@map("holdings")
+}
+
+model Position {
+  id          String   @id @default(uuid())
+  portfolioId String
+  stockId     String
+  side        String
+  quantity    Int
+  entryPrice  Float
+  currentPrice Float?
+  pnl         Float?
+  productType String?
+  createdAt   DateTime @default(now())
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id])
+  stock     Stock     @relation(fields: [stockId], references: [id])
+
+  @@map("positions")
+}
+
+model Order {
+  id               String    @id @default(uuid())
+  userId           String
+  portfolioId      String
+  stockId          String
+  orderType        String
+  productType      String    @default("CNC")
+  instrumentType   String    @default("equity")
+  side             String
+  quantity         Int
+  price            Float?
+  triggerPrice     Float?
+  status           String    @default("pending")
+  executedQuantity Int       @default(0)
+  executedPrice    Float?
+  isPaperTrade     Boolean   @default(true)
+  brokerAdapter    String?
+  placedAt         DateTime?
+  executedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id])
+  portfolio Portfolio   @relation(fields: [portfolioId], references: [id])
+  stock     Stock       @relation(fields: [stockId], references: [id])
+  trades    Trade[]
+
+  @@map("orders")
+}
+
+model Trade {
+  id              String   @id @default(uuid())
+  orderId         String
+  userId          String
+  stockId         String
+  side            String
+  quantity        Int
+  price           Float
+  exchangeTradeId String?
+  tradedAt        DateTime
+  createdAt       DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+  stock Stock @relation(fields: [stockId], references: [id])
+
+  @@map("trades")
+}
+
+model FundsLedger {
+  id           String   @id @default(uuid())
+  userId       String
+  portfolioId  String
+  type         String
+  amount       Float
+  balanceAfter Float
+  referenceId  String?
+  description  String?
+  createdAt    DateTime @default(now())
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id])
+
+  @@map("funds_ledger")
+}
+
+// ==================== WATCHLISTS & ALERTS ====================
+
+model Watchlist {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items WatchlistItem[]
+
+  @@map("watchlists")
+}
+
+model WatchlistItem {
+  id          String   @id @default(uuid())
+  watchlistId String
+  stockId     String
+  addedAt     DateTime @default(now())
+
+  watchlist Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  stock     Stock     @relation(fields: [stockId], references: [id])
+
+  @@unique([watchlistId, stockId])
+  @@map("watchlist_items")
+}
+
+model Alert {
+  id               String    @id @default(uuid())
+  userId           String
+  stockId          String?
+  alertType        String
+  condition        Json
+  deliveryChannels String[]  @default(["in_app"])
+  isActive         Boolean   @default(true)
+  isTriggered      Boolean   @default(false)
+  triggeredAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stock Stock? @relation(fields: [stockId], references: [id])
+
+  @@map("alerts")
+}
+
+// ==================== SUBSCRIPTIONS ====================
+
+model Plan {
+  id           String @id @default(uuid())
+  name         String
+  slug         String @unique
+  tier         String
+  priceMonthly Float  @default(0)
+  priceYearly  Float  @default(0)
+  features     Json?
+  createdAt    DateTime @default(now())
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id        String    @id @default(uuid())
+  userId    String    @unique
+  planId    String
+  status    String    @default("active")
+  startDate DateTime  @default(now())
+  endDate   DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+// ==================== ADMIN ====================
+
+model FeatureFlag {
+  id                String   @id @default(uuid())
+  key               String   @unique
+  description       String?
+  isEnabled         Boolean  @default(false)
+  allowedRoles      String[] @default([])
+  percentageRollout Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("feature_flags")
+}
